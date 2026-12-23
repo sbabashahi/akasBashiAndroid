@@ -25,7 +25,7 @@ import com.saeed.akasbashi.api.ApiContract
 import com.saeed.akasbashi.camera.CameraAccessibilityService
 import com.saeed.akasbashi.server.ApiServerService
 
-/** Start and stop the server for the watch, and turn on camera access. */
+/** Shows whether camera access is on and whether the server is running. */
 class MainActivity : ComponentActivity() {
 
     // Re-checked on every return to the app, e.g. from Accessibility settings.
@@ -49,8 +49,6 @@ class MainActivity : ComponentActivity() {
                     ServerControlScreen(
                         isServerRunning = isServerRunning,
                         isCameraAccessOn = isCameraAccessOn.value,
-                        onStartClick = { ApiServerService.start(this) },
-                        onStopClick = { ApiServerService.stop(this) },
                         onOpenAccessibilitySettings = {
                             startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
                         },
@@ -65,8 +63,6 @@ class MainActivity : ComponentActivity() {
 private fun ServerControlScreen(
     isServerRunning: Boolean,
     isCameraAccessOn: Boolean,
-    onStartClick: () -> Unit,
-    onStopClick: () -> Unit,
     onOpenAccessibilitySettings: () -> Unit,
 ) {
     Column(
@@ -75,7 +71,7 @@ private fun ServerControlScreen(
     ) {
         Text("Akas Bashi", style = MaterialTheme.typography.headlineSmall)
         if (isCameraAccessOn) {
-            Text("Camera access is on. The server starts by itself when Google Camera opens.")
+            Text("Camera access is on. The server runs while Google Camera is open, and stops 5 seconds after you leave it.")
         } else {
             Text("Camera access is off. Turn on \"Akas Bashi camera access\" in Accessibility settings.")
             Button(onClick = onOpenAccessibilitySettings) { Text("Open Accessibility settings") }
@@ -83,13 +79,8 @@ private fun ServerControlScreen(
         val statusText = if (isServerRunning) {
             "Server running on ${ApiContract.LOOPBACK_HOST}:${ApiContract.PORT}"
         } else {
-            "Server stopped"
+            "Server stopped: open Google Camera to start it"
         }
         Text(statusText)
-        if (isServerRunning) {
-            Button(onClick = onStopClick) { Text("Stop server") }
-        } else {
-            Button(onClick = onStartClick) { Text("Start server") }
-        }
     }
 }

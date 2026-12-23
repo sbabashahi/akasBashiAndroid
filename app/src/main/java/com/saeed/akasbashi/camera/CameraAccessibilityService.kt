@@ -5,6 +5,9 @@ import android.accessibilityservice.GestureDescription
 import android.graphics.Bitmap
 import android.graphics.Path
 import android.graphics.Rect
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
 import android.util.Log
 import android.view.Display
 import android.view.accessibility.AccessibilityEvent
@@ -15,6 +18,11 @@ import kotlin.coroutines.resume
 
 private const val LOG_TAG = "AkasBashiCamera"
 private const val TAP_DURATION_MS = 50L
+// While the server runs, check this often whether Google Camera is still in front.
+private const val CAMERA_CHECK_INTERVAL_MS = 1_000L
+// Stop the server once Google Camera has been away this long. The grace
+// period covers a quick look at the notification shade or the last photo.
+private const val CAMERA_GONE_STOP_MS = 5_000L
 
 /**
  * Google Camera as this app relies on it. View ids were read from the node
@@ -30,10 +38,31 @@ object GoogleCamera {
  * Sees only Google Camera (see res/xml/camera_accessibility_service.xml).
  * Finds the viewfinder, takes screenshots of it and presses the shutter.
  * Starts the server whenever Google Camera comes to the front, so the watch
- * app works without opening this app first.
+ * app works without opening this app first, and stops it once the camera
+ * has been away for [CAMERA_GONE_STOP_MS].
  * The rest of the app reaches it through [instance] while it is turned on.
  */
 class CameraAccessibilityService : AccessibilityService() {
+
+    private val handler = Handler(Looper.getMainLooper())
+    private var isWatchingCamera = false
+    private var lastCameraSeenAt = 0L
+
+    /** Runs every second while the server is up; stops it when the camera is gone. */
+    private val cameraWatch = object : Runnable {
+        override fun run() {
+            val now = SystemClock.elapsedRealtime()
+            if (cameraWindowRoot() != null) {
+                lastCameraSeenAt = now
+            } else if (now - lastCameraSeenAt >= CAMERA_GONE_STOP_MS) {
+                Log.i(LOG_TAG, "Google Camera closed: stopping the server")
+                stopWatchingCamera()
+                ApiServerService.stop(this@CameraAccessibilityService)
+                return
+            }
+            handler.postDelayed(this, CAMERA_CHECK_INTERVAL_MS)
+        }
+    }
 
     override fun onServiceConnected() {
         super.onServiceConnected()
@@ -44,12 +73,14 @@ class CameraAccessibilityService : AccessibilityService() {
 
     override fun onUnbind(intent: android.content.Intent?): Boolean {
         instance = null
+        stopWatchingCamera()
         Log.i(LOG_TAG, "Accessibility service disconnected")
         return super.onUnbind(intent)
     }
 
     override fun onDestroy() {
         instance = null
+        stopWatchingCamera()
         super.onDestroy()
     }
 
@@ -60,6 +91,7 @@ class CameraAccessibilityService : AccessibilityService() {
     }
 
     private fun startServerIfStopped() {
+        startWatchingCamera()
         if (ApiServerService.isRunning.value) return
         try {
             ApiServerService.start(this)
@@ -72,6 +104,18 @@ class CameraAccessibilityService : AccessibilityService() {
     }
 
     override fun onInterrupt() = Unit
+
+    private fun startWatchingCamera() {
+        lastCameraSeenAt = SystemClock.elapsedRealtime()
+        if (isWatchingCamera) return
+        isWatchingCamera = true
+        handler.postDelayed(cameraWatch, CAMERA_CHECK_INTERVAL_MS)
+    }
+
+    private fun stopWatchingCamera() {
+        isWatchingCamera = false
+        handler.removeCallbacks(cameraWatch)
+    }
 
     /** Google Camera's window, or null when another app is in front. */
     private fun cameraWindowRoot(): AccessibilityNodeInfo? =
