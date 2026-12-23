@@ -9,6 +9,7 @@ import android.util.Log
 import android.view.Display
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import com.saeed.akasbashi.server.ApiServerService
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
 
@@ -28,6 +29,8 @@ object GoogleCamera {
 /**
  * Sees only Google Camera (see res/xml/camera_accessibility_service.xml).
  * Finds the viewfinder, takes screenshots of it and presses the shutter.
+ * Starts the server whenever Google Camera comes to the front, so the watch
+ * app works without opening this app first.
  * The rest of the app reaches it through [instance] while it is turned on.
  */
 class CameraAccessibilityService : AccessibilityService() {
@@ -36,6 +39,7 @@ class CameraAccessibilityService : AccessibilityService() {
         super.onServiceConnected()
         instance = this
         Log.i(LOG_TAG, "Accessibility service connected")
+        if (cameraWindowRoot() != null) startServerIfStopped()
     }
 
     override fun onUnbind(intent: android.content.Intent?): Boolean {
@@ -49,7 +53,23 @@ class CameraAccessibilityService : AccessibilityService() {
         super.onDestroy()
     }
 
-    override fun onAccessibilityEvent(event: AccessibilityEvent?) = Unit
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        val isCameraWindow = event?.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED &&
+            event.packageName == GoogleCamera.PACKAGE
+        if (isCameraWindow) startServerIfStopped()
+    }
+
+    private fun startServerIfStopped() {
+        if (ApiServerService.isRunning.value) return
+        try {
+            ApiServerService.start(this)
+            Log.i(LOG_TAG, "Google Camera opened: starting the server")
+        } catch (error: IllegalStateException) {
+            // Android may refuse to start a foreground service from here; the
+            // server can still be started from the app.
+            Log.w(LOG_TAG, "Could not start the server automatically", error)
+        }
+    }
 
     override fun onInterrupt() = Unit
 

@@ -93,18 +93,19 @@ shot; the speed is set by the Bluetooth link to the watch.
    installed from a file), open Settings → Apps → Akas Bashi, tap the ⋮ menu,
    choose **Allow restricted settings**, and try again.
 
-7. **Start the server.** Back in Akas Bashi, tap **Start server**. A
-   notification shows while it runs.
+7. **Check the server starts.** Open Google Camera: the server starts by
+   itself and a notification shows while it runs. You can also start or stop
+   it with the buttons in Akas Bashi.
 
 Then install the [watch app](https://github.com/sbabashahi/akasBashiWatch).
 
 ## Use it
 
-1. In Akas Bashi on the phone, make sure the server is running.
-2. Open Google Camera in Photo mode and leave it on screen.
-3. Open Akas Bashi on the watch. The live preview appears within a few
+1. Open Google Camera in Photo mode and leave it on screen. This also starts
+   the server.
+2. Open Akas Bashi on the watch. The live preview appears within a few
    seconds and follows the phone between portrait and landscape.
-4. Press the round white button on the watch to take a photo.
+3. Press the round white button on the watch to take a photo.
 
 If the watch shows a message instead of the preview, it tells you what to do
 on the phone: open the camera, unlock the phone, turn on camera access, or

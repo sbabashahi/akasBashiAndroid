@@ -75,7 +75,7 @@ private fun ServerControlScreen(
     ) {
         Text("Akas Bashi", style = MaterialTheme.typography.headlineSmall)
         if (isCameraAccessOn) {
-            Text("Camera access is on")
+            Text("Camera access is on. The server starts by itself when Google Camera opens.")
         } else {
             Text("Camera access is off. Turn on \"Akas Bashi camera access\" in Accessibility settings.")
             Button(onClick = onOpenAccessibilitySettings) { Text("Open Accessibility settings") }
