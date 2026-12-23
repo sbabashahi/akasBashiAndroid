@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">Akas Bashi</string>
+    <string name="server_channel_name">Watch connection</string>
+    <string name="server_notification_text">Serving the watch on 127.0.0.1:8765</string>
+</resources>

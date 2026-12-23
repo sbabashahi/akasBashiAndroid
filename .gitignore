@@ -1,0 +1,14 @@
+# Build output
+build/
+.gradle/
+.kotlin/
+*.apk
+
+# Local machine and IDE
+local.properties
+.idea/
+*.iml
+.DS_Store
+
+# Secrets: holds the API token shared with the watch project
+secrets.properties
