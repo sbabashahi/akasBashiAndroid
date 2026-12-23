@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Themed-icon version of the lens: one colour, rings as cut-outs. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path android:fillColor="#FF000000" android:fillType="evenOdd"
+        android:pathData="M54,22a32,32 0,1 1,0 64a32,32 0,1 1,0 -64z M54,31a23,23 0,1 0,0 46a23,23 0,1 0,0 -46z" />
+    <path android:fillColor="#FF000000" android:fillType="evenOdd"
+        android:pathData="M54,35a19,19 0,1 1,0 38a19,19 0,1 1,0 -38z M54,47a7,7 0,1 0,0 14a7,7 0,1 0,0 -14z" />
+</vector>
