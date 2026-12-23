@@ -1,0 +1,137 @@
+package com.saeed.akasbashi.camera
+
+import android.accessibilityservice.AccessibilityService
+import android.accessibilityservice.GestureDescription
+import android.graphics.Bitmap
+import android.graphics.Path
+import android.graphics.Rect
+import android.util.Log
+import android.view.Display
+import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityNodeInfo
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlin.coroutines.resume
+
+private const val LOG_TAG = "AkasBashiCamera"
+private const val TAP_DURATION_MS = 50L
+
+/**
+ * Google Camera as this app relies on it. View ids were read from the node
+ * tree of Google Camera 11.3 on a Pixel 9 Pro XL (Android 17).
+ */
+object GoogleCamera {
+    const val PACKAGE = "com.google.android.GoogleCamera"
+    const val VIEWFINDER_ID = "$PACKAGE:id/viewfinder_frame"
+    const val SHUTTER_ID = "$PACKAGE:id/shutter_button"
+}
+
+/**
+ * Sees only Google Camera (see res/xml/camera_accessibility_service.xml).
+ * Finds the viewfinder, takes screenshots of it and presses the shutter.
+ * The rest of the app reaches it through [instance] while it is turned on.
+ */
+class CameraAccessibilityService : AccessibilityService() {
+
+    override fun onServiceConnected() {
+        super.onServiceConnected()
+        instance = this
+        Log.i(LOG_TAG, "Accessibility service connected")
+    }
+
+    override fun onUnbind(intent: android.content.Intent?): Boolean {
+        instance = null
+        Log.i(LOG_TAG, "Accessibility service disconnected")
+        return super.onUnbind(intent)
+    }
+
+    override fun onDestroy() {
+        instance = null
+        super.onDestroy()
+    }
+
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) = Unit
+
+    override fun onInterrupt() = Unit
+
+    /** Google Camera's window, or null when another app is in front. */
+    private fun cameraWindowRoot(): AccessibilityNodeInfo? =
+        rootInActiveWindow?.takeIf { it.packageName == GoogleCamera.PACKAGE }
+
+    private fun findNode(viewId: String): AccessibilityNodeInfo? =
+        cameraWindowRoot()?.findAccessibilityNodeInfosByViewId(viewId)?.firstOrNull()
+
+    /** Viewfinder bounds on screen, or null when Google Camera is not in front. */
+    fun findViewfinderBounds(): ScreenRect? {
+        val node = findNode(GoogleCamera.VIEWFINDER_ID) ?: return null
+        val bounds = Rect().also { node.getBoundsInScreen(it) }
+        return ScreenRect(bounds.left, bounds.top, bounds.width(), bounds.height()).takeIf { !it.isEmpty }
+    }
+
+    /**
+     * Screenshot of the whole display as a hardware bitmap, or null if
+     * Android refused (for example when asked again within 333 ms).
+     * The caller recycles the bitmap.
+     */
+    suspend fun takeScreenshotBitmap(): Bitmap? = suspendCancellableCoroutine { continuation ->
+        takeScreenshot(
+            Display.DEFAULT_DISPLAY,
+            mainExecutor,
+            object : TakeScreenshotCallback {
+                override fun onSuccess(screenshot: ScreenshotResult) {
+                    val buffer = screenshot.hardwareBuffer
+                    val bitmap = Bitmap.wrapHardwareBuffer(buffer, screenshot.colorSpace)
+                    buffer.close() // the bitmap keeps its own reference
+                    continuation.resume(bitmap)
+                }
+
+                override fun onFailure(errorCode: Int) {
+                    Log.w(LOG_TAG, "Screenshot failed with code $errorCode")
+                    continuation.resume(null)
+                }
+            },
+        )
+    }
+
+    /**
+     * Presses Google Camera's shutter once: a click on the button, or if the
+     * button refuses it, a tap in its middle. Returns false if Google Camera
+     * is not in front or the shutter cannot be found.
+     */
+    fun pressShutter(): Boolean {
+        val shutter = findNode(GoogleCamera.SHUTTER_ID) ?: return false
+        // The id is on a container; the clickable button is inside it.
+        val clickable = findClickable(shutter)
+        if (clickable?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true) {
+            Log.i(LOG_TAG, "Shutter clicked")
+            return true
+        }
+        val bounds = Rect().also { shutter.getBoundsInScreen(it) }
+        if (bounds.isEmpty) return false
+        Log.i(LOG_TAG, "Shutter click refused; tapping its middle instead")
+        return tapAt(bounds.exactCenterX(), bounds.exactCenterY())
+    }
+
+    private fun findClickable(node: AccessibilityNodeInfo): AccessibilityNodeInfo? {
+        if (node.isClickable) return node
+        for (index in 0 until node.childCount) {
+            val found = node.getChild(index)?.let(::findClickable)
+            if (found != null) return found
+        }
+        return null
+    }
+
+    private fun tapAt(x: Float, y: Float): Boolean {
+        val path = Path().apply { moveTo(x, y) }
+        val gesture = GestureDescription.Builder()
+            .addStroke(GestureDescription.StrokeDescription(path, 0, TAP_DURATION_MS))
+            .build()
+        return dispatchGesture(gesture, null, null)
+    }
+
+    companion object {
+        /** The running service, or null while it is turned off. */
+        @Volatile
+        var instance: CameraAccessibilityService? = null
+            private set
+    }
+}

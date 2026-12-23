@@ -9,6 +9,8 @@ object ApiContract {
 
     const val ERROR_UNAUTHORIZED = "unauthorized"
     const val ERROR_NOT_FOUND = "not_found"
+    const val ERROR_BAD_REQUEST = "bad_request"
+    const val ERROR_UNSUPPORTED_TIMER = "unsupported_timer"
 }
 
 /** Values of the `state` field in `GET /v1/status`. */

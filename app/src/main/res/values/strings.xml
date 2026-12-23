@@ -2,4 +2,6 @@
     <string name="app_name">Akas Bashi</string>
     <string name="server_channel_name">Watch connection</string>
     <string name="server_notification_text">Serving the watch on 127.0.0.1:8765</string>
+    <string name="accessibility_service_label">Akas Bashi camera access</string>
+    <string name="accessibility_service_description">Lets Akas Bashi show Google Camera\'s viewfinder on your watch and press its shutter. It sees Google Camera only, and the preview never leaves your phone and watch.</string>
 </resources>

@@ -15,10 +15,17 @@ import com.saeed.akasbashi.api.ApiContract
 import com.saeed.akasbashi.api.ApiDependencies
 import com.saeed.akasbashi.api.ServerState
 import com.saeed.akasbashi.api.akasBashiApi
+import com.saeed.akasbashi.camera.CameraAccessibilityService
+import com.saeed.akasbashi.camera.ScreenshotFrameSource
+import com.saeed.akasbashi.capture.CaptureController
 import io.ktor.server.cio.CIO
 import io.ktor.server.cio.CIOApplicationEngine
 import io.ktor.server.engine.EmbeddedServer
 import io.ktor.server.engine.embeddedServer
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -36,6 +43,7 @@ private const val SHUTDOWN_TIMEOUT_MILLIS = 1_000L
 class ApiServerService : Service() {
 
     private var server: EmbeddedServer<CIOApplicationEngine, CIOApplicationEngine.Configuration>? = null
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -52,6 +60,7 @@ class ApiServerService : Service() {
     override fun onDestroy() {
         server?.stop(SHUTDOWN_GRACE_MILLIS, SHUTDOWN_TIMEOUT_MILLIS)
         server = null
+        serviceScope.cancel()
         mutableIsRunning.value = false
         Log.i(LOG_TAG, "Server stopped")
         super.onDestroy()
@@ -60,17 +69,32 @@ class ApiServerService : Service() {
     private fun startServerIfStopped() {
         if (server != null) return
 
-        val stubFrame = createStubFrame()
+        val frameSource = ScreenshotFrameSource(this, serviceScope)
+        val captureController = CaptureController(
+            readinessProblem = ::cameraReadinessProblem,
+            pressShutter = { CameraAccessibilityService.instance?.pressShutter() == true },
+        )
         val dependencies = ApiDependencies(
             token = BuildConfig.AKAS_BASHI_TOKEN,
-            currentState = { ServerState.READY },
-            latestFrame = { stubFrame },
+            currentState = { frameSource.state },
+            latestFrame = frameSource::latestFrame,
+            onFrameRequested = frameSource::onFrameRequested,
+            capture = captureController::capture,
+            captureState = captureController::stateOf,
         )
         server = embeddedServer(CIO, port = ApiContract.PORT, host = ApiContract.LOOPBACK_HOST) {
             akasBashiApi(dependencies)
         }.start(wait = false)
         mutableIsRunning.value = true
         Log.i(LOG_TAG, "Server listening on ${ApiContract.LOOPBACK_HOST}:${ApiContract.PORT}")
+    }
+
+    /** Why the shutter cannot be pressed now, or null if it can. */
+    private fun cameraReadinessProblem(): ServerState? {
+        val service = CameraAccessibilityService.instance ?: return ServerState.SERVICE_OFF
+        if (getSystemService(android.app.KeyguardManager::class.java).isKeyguardLocked) return ServerState.PHONE_LOCKED
+        if (service.findViewfinderBounds() == null) return ServerState.CAMERA_NOT_OPEN
+        return null
     }
 
     private fun buildNotification(): Notification {

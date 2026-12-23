@@ -12,7 +12,7 @@ import java.nio.ByteOrder
  * - a 46-byte image ID field: "SOMH", the real width (u32 LE), the value 1
  *   (u32 LE, meaning unknown), then zeros;
  * - a 256-entry palette of 4 bytes per colour in R, G, B, A order (standard
- *   TGA would be B, G, R, A);
+ *   TGA would be B, G, R, A), built for each image by median cut;
  * - one byte per pixel, rows top to bottom, each row padded to a multiple of
  *   16 pixels; the padding is not shown.
  */
@@ -32,12 +32,6 @@ private const val BYTES_PER_PALETTE_ENTRY = 4
 private const val ROW_ALIGNMENT_PX = 16
 private const val OPAQUE = 0xFF
 
-// A fixed 6 x 7 x 6 colour cube (252 colours): fast enough for every
-// preview frame, and green gets the extra level because the eye is most
-// sensitive to it. The last 4 palette entries stay unused.
-private const val RED_LEVELS = 6
-private const val GREEN_LEVELS = 7
-private const val BLUE_LEVELS = 6
 private const val CHANNEL_MAX = 255
 
 /** Width of one stored row: the image width rounded up to a multiple of 16. */
@@ -57,10 +51,11 @@ fun encodeWatchImage(width: Int, height: Int, argbPixels: IntArray): ByteArray {
     val totalSize = TGA_HEADER_SIZE + ID_FIELD_SIZE + PALETTE_SIZE * BYTES_PER_PALETTE_ENTRY + rowStride * height
     val buffer = ByteBuffer.allocate(totalSize).order(ByteOrder.LITTLE_ENDIAN)
 
+    val palette = buildPalette(argbPixels)
     writeHeader(buffer, rowStride, height)
     writeIdField(buffer, width)
-    writePalette(buffer)
-    writePixels(buffer, width, height, rowStride, argbPixels)
+    writePalette(buffer, palette)
+    writePixels(buffer, width, height, rowStride, argbPixels, palette)
     return buffer.array()
 }
 
@@ -87,41 +82,30 @@ private fun writeIdField(buffer: ByteBuffer, width: Int) {
     buffer.position(start + ID_FIELD_SIZE) // the rest stays zero
 }
 
-private fun writePalette(buffer: ByteBuffer) {
+private fun writePalette(buffer: ByteBuffer, palette: Palette) {
     val start = buffer.position()
-    for (red in 0 until RED_LEVELS) {
-        for (green in 0 until GREEN_LEVELS) {
-            for (blue in 0 until BLUE_LEVELS) {
-                buffer.put(levelToChannel(red, RED_LEVELS).toByte())
-                buffer.put(levelToChannel(green, GREEN_LEVELS).toByte())
-                buffer.put(levelToChannel(blue, BLUE_LEVELS).toByte())
-                buffer.put(OPAQUE.toByte())
-            }
-        }
+    for (rgb in palette.colors) {
+        buffer.put(((rgb shr 16) and CHANNEL_MAX).toByte())
+        buffer.put(((rgb shr 8) and CHANNEL_MAX).toByte())
+        buffer.put((rgb and CHANNEL_MAX).toByte())
+        buffer.put(OPAQUE.toByte())
     }
     buffer.position(start + PALETTE_SIZE * BYTES_PER_PALETTE_ENTRY) // unused entries stay zero
 }
 
-private fun writePixels(buffer: ByteBuffer, width: Int, height: Int, rowStride: Int, argbPixels: IntArray) {
+private fun writePixels(
+    buffer: ByteBuffer,
+    width: Int,
+    height: Int,
+    rowStride: Int,
+    argbPixels: IntArray,
+    palette: Palette,
+) {
     for (y in 0 until height) {
         val rowStart = buffer.position()
         for (x in 0 until width) {
-            buffer.put(paletteIndexOf(argbPixels[y * width + x]).toByte())
+            buffer.put(palette.indexOf(argbPixels[y * width + x]).toByte())
         }
         buffer.position(rowStart + rowStride) // padding stays index 0
     }
 }
-
-/** Palette index of the nearest colour in the colour cube. */
-internal fun paletteIndexOf(argb: Int): Int {
-    val red = channelToLevel((argb shr 16) and CHANNEL_MAX, RED_LEVELS)
-    val green = channelToLevel((argb shr 8) and CHANNEL_MAX, GREEN_LEVELS)
-    val blue = channelToLevel(argb and CHANNEL_MAX, BLUE_LEVELS)
-    return (red * GREEN_LEVELS + green) * BLUE_LEVELS + blue
-}
-
-private fun channelToLevel(value: Int, levels: Int): Int =
-    (value * (levels - 1) + CHANNEL_MAX / 2) / CHANNEL_MAX
-
-private fun levelToChannel(level: Int, levels: Int): Int =
-    level * CHANNEL_MAX / (levels - 1)
