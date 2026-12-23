@@ -13,6 +13,9 @@ import io.ktor.server.routing.route
 import io.ktor.server.routing.routing
 import java.security.MessageDigest
 
+/** Media type of the watch image format: a TGA variant. */
+private val WATCH_IMAGE_CONTENT_TYPE = ContentType("image", "x-tga")
+
 /** What the HTTP API needs from the rest of the app. */
 class ApiDependencies(
     val token: String,
@@ -35,12 +38,12 @@ fun Application.akasBashiApi(dependencies: ApiDependencies) {
         }
 
         get("/v1/frame.png") {
-            val frame = dependencies.latestFrame()
-            if (frame == null) {
-                call.respondBytes(ByteArray(0), status = HttpStatusCode.NoContent)
-                return@get
-            }
-            call.respondBytes(frame.pngBytes, ContentType.Image.PNG, HttpStatusCode.OK)
+            call.respondLatestFrame(dependencies, ContentType.Image.PNG) { it.pngBytes }
+        }
+
+        // The same frame, ready for the watch: the Side Service sends it on unchanged.
+        get("/v1/frame.tga") {
+            call.respondLatestFrame(dependencies, WATCH_IMAGE_CONTENT_TYPE) { it.watchImageBytes }
         }
 
         route("{...}") {
@@ -61,6 +64,20 @@ private fun requireTokenPlugin(expectedToken: String) =
             }
         }
     }
+
+/** Responds with one encoding of the latest frame, or 204 No Content when there is none yet. */
+private suspend fun ApplicationCall.respondLatestFrame(
+    dependencies: ApiDependencies,
+    contentType: ContentType,
+    encoding: (Frame) -> ByteArray,
+) {
+    val frame = dependencies.latestFrame()
+    if (frame == null) {
+        respondBytes(ByteArray(0), status = HttpStatusCode.NoContent)
+    } else {
+        respondBytes(encoding(frame), contentType, HttpStatusCode.OK)
+    }
+}
 
 private suspend fun ApplicationCall.respondError(status: HttpStatusCode, errorCode: String) =
     respondJson(status, """{"error":"$errorCode"}""")

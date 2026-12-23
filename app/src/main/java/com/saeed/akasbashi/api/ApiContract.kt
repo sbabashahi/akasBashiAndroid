@@ -21,5 +21,8 @@ enum class ServerState(val wireName: String) {
     NEEDS_CALIBRATION("needs_calibration"),
 }
 
-/** One encoded preview frame and its sequence number. */
-class Frame(val sequenceNumber: Long, val pngBytes: ByteArray)
+/**
+ * One preview frame and its sequence number, encoded twice: as PNG, and in
+ * the image format the watch shows directly (see WatchImageEncoder).
+ */
+class Frame(val sequenceNumber: Long, val pngBytes: ByteArray, val watchImageBytes: ByteArray)

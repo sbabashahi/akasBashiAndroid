@@ -16,11 +16,12 @@ import org.junit.Test
 
 private const val TEST_TOKEN = "test-token"
 private val TEST_PNG_BYTES = byteArrayOf(1, 2, 3)
+private val TEST_WATCH_IMAGE_BYTES = byteArrayOf(4, 5, 6, 7)
 
 class ApiModuleTest {
 
     private fun runApiTest(
-        latestFrame: Frame? = Frame(sequenceNumber = 7, pngBytes = TEST_PNG_BYTES),
+        latestFrame: Frame? = Frame(sequenceNumber = 7, pngBytes = TEST_PNG_BYTES, watchImageBytes = TEST_WATCH_IMAGE_BYTES),
         block: suspend ApplicationTestBuilder.() -> Unit,
     ) = testApplication {
         application {
@@ -62,6 +63,20 @@ class ApiModuleTest {
         assertEquals(HttpStatusCode.OK, response.status)
         assertEquals(ContentType.Image.PNG, response.contentType())
         assertArrayEquals(TEST_PNG_BYTES, response.bodyAsBytes())
+    }
+
+    @Test
+    fun watchFrameReturnsLatestWatchImage() = runApiTest {
+        val response = client.get("/v1/frame.tga") { header(ApiContract.TOKEN_HEADER, TEST_TOKEN) }
+        assertEquals(HttpStatusCode.OK, response.status)
+        assertEquals(ContentType("image", "x-tga"), response.contentType())
+        assertArrayEquals(TEST_WATCH_IMAGE_BYTES, response.bodyAsBytes())
+    }
+
+    @Test
+    fun watchFrameReturns204WhenNoFrameExists() = runApiTest(latestFrame = null) {
+        val response = client.get("/v1/frame.tga") { header(ApiContract.TOKEN_HEADER, TEST_TOKEN) }
+        assertEquals(HttpStatusCode.NoContent, response.status)
     }
 
     @Test
