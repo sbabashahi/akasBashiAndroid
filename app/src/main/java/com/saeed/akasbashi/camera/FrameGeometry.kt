@@ -13,9 +13,13 @@ package com.saeed.akasbashi.camera
  *   scene is upright.
  */
 
-/** Size of a preview frame held upright; landscape frames swap the two. */
-const val PORTRAIT_FRAME_WIDTH_PX = 96
-const val PORTRAIT_FRAME_HEIGHT_PX = 128
+/**
+ * Size of a preview frame held upright; landscape frames swap the two. The
+ * watch shows it at 2x. Chosen for detail over frame rate: expected about 1.4 fps
+ * over Bluetooth, against 2.7 fps at 96 x 128.
+ */
+const val PORTRAIT_FRAME_WIDTH_PX = 144
+const val PORTRAIT_FRAME_HEIGHT_PX = 192
 
 private const val FULL_TURN_DEGREES = 360
 private const val QUARTER_TURN_DEGREES = 90

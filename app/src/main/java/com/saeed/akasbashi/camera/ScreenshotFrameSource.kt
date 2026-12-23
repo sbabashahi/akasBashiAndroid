@@ -11,7 +11,9 @@ import android.view.Display
 import android.view.OrientationEventListener
 import com.saeed.akasbashi.api.Frame
 import com.saeed.akasbashi.api.ServerState
+import com.saeed.akasbashi.image.averageDownscale
 import com.saeed.akasbashi.image.encodeWatchImage
+import com.saeed.akasbashi.image.sharpen
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -27,6 +29,11 @@ private const val SCREENSHOT_INTERVAL_MS = 350L
 private const val IDLE_STOP_MS = 60_000L
 private const val PNG_QUALITY_IGNORED = 100
 private const val DEGREES_PER_SURFACE_ROTATION_STEP = 90
+// The screenshot is first scaled to this many times the frame size, then
+// each block is averaged down, so every screen pixel counts.
+private const val DOWNSCALE_FACTOR = 4
+// Light sharpening to bring back the edges and text that shrinking softens.
+private const val SHARPEN_AMOUNT = 0.8f
 
 /**
  * Makes preview frames from screenshots of Google Camera's viewfinder,
@@ -110,7 +117,8 @@ class ScreenshotFrameSource(context: Context, private val scope: CoroutineScope)
                 deviceRotationDegrees = deviceRotationDegrees,
             )
             val plan = planFrame(viewfinder, rotation)
-            val frame = encodeFrame(renderFrame(screenshot, plan))
+            val pixels = renderFramePixels(screenshot, plan)
+            val frame = encodeFrame(pixels, plan.outputWidth, plan.outputHeight)
             publish(frame, ServerState.STREAMING)
         } catch (error: RuntimeException) {
             Log.e(LOG_TAG, "Could not make a frame from the screenshot", error)
@@ -119,34 +127,42 @@ class ScreenshotFrameSource(context: Context, private val scope: CoroutineScope)
         }
     }
 
-    /** Crops, turns and scales the screenshot to a small software bitmap. */
-    private fun renderFrame(screenshot: Bitmap, plan: FramePlan): Bitmap {
+    /**
+     * Crops, turns and shrinks the screenshot to the frame size, returning
+     * its ARGB pixels: scaled to DOWNSCALE_FACTOR times the frame size on the
+     * GPU, then averaged down and sharpened.
+     */
+    private fun renderFramePixels(screenshot: Bitmap, plan: FramePlan): IntArray {
         val crop = plan.crop
         val isQuarterTurn = plan.rotationDegrees % (2 * DEGREES_PER_SURFACE_ROTATION_STEP) != 0
         val uprightCropWidth = if (isQuarterTurn) crop.height else crop.width
-        val scale = plan.outputWidth.toFloat() / uprightCropWidth
+        val largeWidth = plan.outputWidth * DOWNSCALE_FACTOR
+        val largeHeight = plan.outputHeight * DOWNSCALE_FACTOR
+        val scale = largeWidth.toFloat() / uprightCropWidth
         val matrix = Matrix().apply {
             postScale(scale, scale)
             postRotate(plan.rotationDegrees.toFloat())
         }
         // Cropping the hardware bitmap first keeps the copy to main memory small.
         val transformed = Bitmap.createBitmap(screenshot, crop.left, crop.top, crop.width, crop.height, matrix, true)
-        val exactSize = if (transformed.width == plan.outputWidth && transformed.height == plan.outputHeight) {
+        val exactSize = if (transformed.width == largeWidth && transformed.height == largeHeight) {
             transformed
         } else {
-            Bitmap.createScaledBitmap(transformed, plan.outputWidth, plan.outputHeight, true)
+            Bitmap.createScaledBitmap(transformed, largeWidth, largeHeight, true)
         }
         val software = exactSize.copy(Bitmap.Config.ARGB_8888, false)
         if (exactSize !== transformed) exactSize.recycle()
         transformed.recycle()
-        return software
+
+        val largePixels = IntArray(largeWidth * largeHeight)
+        software.getPixels(largePixels, 0, largeWidth, 0, 0, largeWidth, largeHeight)
+        software.recycle()
+        val framePixels = averageDownscale(largePixels, largeWidth, largeHeight, DOWNSCALE_FACTOR)
+        return sharpen(framePixels, plan.outputWidth, plan.outputHeight, SHARPEN_AMOUNT)
     }
 
-    private fun encodeFrame(bitmap: Bitmap): Frame {
-        val width = bitmap.width
-        val height = bitmap.height
-        val pixels = IntArray(width * height)
-        bitmap.getPixels(pixels, 0, width, 0, 0, width, height)
+    private fun encodeFrame(pixels: IntArray, width: Int, height: Int): Frame {
+        val bitmap = Bitmap.createBitmap(pixels, width, height, Bitmap.Config.ARGB_8888)
         val pngBytes = ByteArrayOutputStream().use { output ->
             bitmap.compress(Bitmap.CompressFormat.PNG, PNG_QUALITY_IGNORED, output)
             output.toByteArray()

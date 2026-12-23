@@ -26,15 +26,17 @@ Google Camera on screen -> Akas Bashi phone app -> http://127.0.0.1:8765
 - An accessibility service, limited to Google Camera, takes screenshots of
   the viewfinder about 3 times a second and presses the shutter when the
   watch asks.
-- Each frame is cropped, turned upright for how the phone is held (96 × 128
-  in portrait, 128 × 96 in landscape), and encoded in the watch's own image
+- Each frame is cropped, turned upright for how the phone is held (144 × 192
+  in portrait, 192 × 144 in landscape), shrunk by averaging so every screen
+  pixel counts, lightly sharpened, and encoded in the watch's own image
   format, so the watch can show it without conversion.
 - A small HTTP server serves the frames. It listens on 127.0.0.1 only and
   needs a shared token, so other devices and apps cannot use it.
 - Frames stay in memory on the phone. Nothing is sent to the internet.
 
-The preview runs at about 2.7 frames per second. That is enough to frame a
-shot; the speed is set by the Bluetooth link to the watch.
+The frame size favours detail over smoothness: the preview runs at about
+1.4 frames per second, set by the Bluetooth link to the watch. Smaller
+frames (96 × 128) reach about 2.7 frames per second but look much softer.
 
 ## Requirements
 

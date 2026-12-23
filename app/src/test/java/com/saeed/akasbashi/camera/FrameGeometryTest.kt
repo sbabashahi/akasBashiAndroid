@@ -37,8 +37,8 @@ class FrameGeometryTest {
         // Google Camera's viewfinder on the Pixel 9 Pro XL, held sideways with auto-rotate on.
         val plan = planFrame(ScreenRect(166, 0, 1344, 1008), rotationDegrees = 0)
         assertTrue(plan.isLandscape)
-        assertEquals(128, plan.outputWidth)
-        assertEquals(96, plan.outputHeight)
+        assertEquals(PORTRAIT_FRAME_HEIGHT_PX, plan.outputWidth)
+        assertEquals(PORTRAIT_FRAME_WIDTH_PX, plan.outputHeight)
         assertEquals(ScreenRect(166, 0, 1344, 1008), plan.crop) // already 4:3
     }
 
@@ -46,8 +46,8 @@ class FrameGeometryTest {
     fun portraitViewfinderGivesPortraitFrame() {
         val plan = planFrame(ScreenRect(0, 300, 1008, 1344), rotationDegrees = 0)
         assertFalse(plan.isLandscape)
-        assertEquals(96, plan.outputWidth)
-        assertEquals(128, plan.outputHeight)
+        assertEquals(PORTRAIT_FRAME_WIDTH_PX, plan.outputWidth)
+        assertEquals(PORTRAIT_FRAME_HEIGHT_PX, plan.outputHeight)
     }
 
     @Test
